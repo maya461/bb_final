@@ -1,0 +1,342 @@
+-- Database Schema for BuzzBoard
+
+-- Users table (existing, may need branch column)
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  username VARCHAR(255) UNIQUE NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Posts table (updated with branch and recipient_ids)
+CREATE TABLE IF NOT EXISTS posts (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  type VARCHAR(50) NOT NULL DEFAULT 'campus',
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  keywords TEXT,
+  college VARCHAR(255),
+  branch VARCHAR(100),
+  images JSONB DEFAULT '[]',
+  recipient_ids JSONB DEFAULT '[]',
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Likes table
+CREATE TABLE IF NOT EXISTS likes (
+  id SERIAL PRIMARY KEY,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE(post_id, user_id)
+);
+
+-- Comments table
+CREATE TABLE IF NOT EXISTS comments (
+  id SERIAL PRIMARY KEY,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Notifications table (NEW)
+CREATE TABLE IF NOT EXISTS notifications (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  type VARCHAR(50) NOT NULL,
+  triggered_by INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Reports table (NEW)
+CREATE TABLE IF NOT EXISTS reports (
+  id SERIAL PRIMARY KEY,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Messages table (NEW)
+CREATE TABLE IF NOT EXISTS messages (
+  id SERIAL PRIMARY KEY,
+  sender_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Indexes for better performance
+CREATE INDEX IF NOT EXISTS idx_posts_type ON posts(type);
+CREATE INDEX IF NOT EXISTS idx_posts_college ON posts(college);
+CREATE INDEX IF NOT EXISTS idx_posts_branch ON posts(branch);
+CREATE INDEX IF NOT EXISTS idx_posts_created_at ON posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id);
+CREATE INDEX IF NOT EXISTS idx_likes_post_id ON likes(post_id);
+CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id);
+CREATE INDEX IF NOT EXISTS idx_messages_receiver ON messages(receiver_id);
+CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at DESC);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- Migration SQL - Run this to update existing database
+-- This adds new columns and tables without losing existing data
+
+-- 1. Add new columns to posts table
+ALTER TABLE posts 
+ADD COLUMN IF NOT EXISTS branch VARCHAR(100),
+ADD COLUMN IF NOT EXISTS recipient_ids JSONB DEFAULT '[]';
+
+-- 2. Create notifications table
+CREATE TABLE IF NOT EXISTS notifications (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  type VARCHAR(50) NOT NULL,
+  triggered_by INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- 3. Create reports table
+CREATE TABLE IF NOT EXISTS reports (
+  id SERIAL PRIMARY KEY,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- 4. Create messages table
+CREATE TABLE IF NOT EXISTS messages (
+  id SERIAL PRIMARY KEY,
+  sender_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- 5. Add indexes for better performance
+CREATE INDEX IF NOT EXISTS idx_posts_branch ON posts(branch);
+CREATE INDEX IF NOT EXISTS idx_posts_recipient_ids ON posts USING GIN (recipient_ids);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read);
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reports_post_id ON reports(post_id);
+CREATE INDEX IF NOT EXISTS idx_reports_user_id ON reports(user_id);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id);
+CREATE INDEX IF NOT EXISTS idx_messages_receiver ON messages(receiver_id);
+CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_is_read ON messages(is_read);
+
+-- 6. Verify the changes
+SELECT 
+  'posts' as table_name, 
+  column_name, 
+  data_type 
+FROM information_schema.columns 
+WHERE table_name = 'posts' 
+  AND column_name IN ('branch', 'recipient_ids')
+UNION ALL
+SELECT 
+  'New Tables' as table_name,
+  table_name as column_name,
+  'TABLE' as data_type
+FROM information_schema.tables 
+WHERE table_name IN ('notifications', 'reports', 'messages');
+
+-- Success message
+DO $$ 
+BEGIN 
+  RAISE NOTICE 'Migration completed successfully!';
+  RAISE NOTICE 'New columns added: branch, recipient_ids';
+  RAISE NOTICE 'New tables created: notifications, reports, messages';
+END $$;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+--damn
+
+
+
+
+
+
+-- Migration SQL - Run this to update existing database
+-- This adds new columns and tables without losing existing data
+
+-- 1. Create otps table (for email verification)
+CREATE TABLE IF NOT EXISTS otps (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  otp VARCHAR(6) NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- 2. Add is_verified column to users table (if not exists)
+ALTER TABLE users 
+ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT FALSE;
+
+-- 3. Add new columns to posts table
+ALTER TABLE posts 
+ADD COLUMN IF NOT EXISTS branch VARCHAR(100),
+ADD COLUMN IF NOT EXISTS recipient_ids JSONB DEFAULT '[]';
+
+-- 4. Create notifications table
+CREATE TABLE IF NOT EXISTS notifications (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  type VARCHAR(50) NOT NULL,
+  triggered_by INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- 5. Create reports table
+CREATE TABLE IF NOT EXISTS reports (
+  id SERIAL PRIMARY KEY,
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- 6. Create messages table
+CREATE TABLE IF NOT EXISTS messages (
+  id SERIAL PRIMARY KEY,
+  sender_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- 5. Add indexes for better performance
+-- 7. Add indexes for better performance
+CREATE INDEX IF NOT EXISTS idx_otps_email ON otps(email);
+CREATE INDEX IF NOT EXISTS idx_otps_expires_at ON otps(expires_at);
+CREATE INDEX IF NOT EXISTS idx_posts_branch ON posts(branch);
+CREATE INDEX IF NOT EXISTS idx_posts_recipient_ids ON posts USING GIN (recipient_ids);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read);
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reports_post_id ON reports(post_id);
+CREATE INDEX IF NOT EXISTS idx_reports_user_id ON reports(user_id);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id);
+CREATE INDEX IF NOT EXISTS idx_messages_receiver ON messages(receiver_id);
+CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_is_read ON messages(is_read);
+
+-- 8. Verify the changes
+SELECT 
+  'posts' as table_name, 
+  column_name, 
+  data_type 
+FROM information_schema.columns 
+WHERE table_name = 'posts' 
+  AND column_name IN ('branch', 'recipient_ids')
+UNION ALL
+SELECT 
+  'New Tables' as table_name,
+  table_name as column_name,
+  'TABLE' as data_type
+FROM information_schema.tables 
+WHERE table_name IN ('notifications', 'reports', 'messages');
+
+-- Success message
+DO $$ 
+BEGIN 
+  RAISE NOTICE 'Migration completed successfully!';
+  RAISE NOTICE 'New columns added: branch, recipient_ids';
+  RAISE NOTICE 'New tables created: notifications, reports, messages';
+END $$;
+
+
+
+
+
+
+
+
+--daa
+
+
+
+
+-- Add events table
+CREATE TABLE events (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  description TEXT,
+  event_date TIMESTAMP NOT NULL,
+  location VARCHAR(255),
+  type VARCHAR(50) DEFAULT 'campus',
+  college VARCHAR(255),
+  branch VARCHAR(255),
+  user_id INTEGER REFERENCES users(id),
+  recipient_ids JSONB DEFAULT '[]',
+  created_at TIMESTAMP DEFAULT NOW(),
+  notified BOOLEAN DEFAULT FALSE
+);
+
+-- Add role column to posts table
+ALTER TABLE posts ADD COLUMN role VARCHAR(50);
+
+-- Add role column to users table (optional, if you want to store user's default role)
+ALTER TABLE users ADD COLUMN default_role VARCHAR(50);
